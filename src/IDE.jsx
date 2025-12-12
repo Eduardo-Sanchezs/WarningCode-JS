@@ -242,7 +242,8 @@ function IDE() {
               ...res.logs.map((l) => l.replace("> ", "")),
               "",
             ]);
-            if (!res.success) setBottomTab("problems");
+            //Comentado para no cambiar de pestaña automáticamente
+            //if (!res.success) setBottomTab("problems");
           } else
             setTerminalOutput((prev) => [...prev, `Error: Module not found`]);
           break;
@@ -387,7 +388,8 @@ function IDE() {
         ...res.logs.map((l) => l.replace("> ", "")),
         "",
       ]);
-      if (!res.success) setBottomTab("problems");
+      //Comentado para no cambiar de pestaña automáticamente
+      //if (!res.success) setBottomTab("problems");
     });
   };
 
@@ -620,31 +622,6 @@ function IDE() {
           >
             <div className="h-9 flex items-center px-4 gap-6 text-[10px] md:text-xs font-bold text-gray-400 border-b border-gray-100 overflow-x-auto whitespace-nowrap flex-shrink-0 bg-gray-50">
               <span
-                onClick={() => setBottomTab("problems")}
-                className={`cursor-pointer hover:text-blue-600 transition-colors flex gap-1 items-center h-full border-b-2 ${
-                  bottomTab === "problems"
-                    ? "text-blue-600 border-blue-500"
-                    : "border-transparent"
-                }`}
-              >
-                PROBLEMS{" "}
-                {problems.length > 0 && (
-                  <span className="bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full text-[9px]">
-                    {problems.length}
-                  </span>
-                )}
-              </span>
-              <span
-                onClick={() => setBottomTab("output")}
-                className={`cursor-pointer hover:text-blue-600 transition-colors h-full flex items-center border-b-2 ${
-                  bottomTab === "output"
-                    ? "text-blue-600 border-blue-500"
-                    : "border-transparent"
-                }`}
-              >
-                OUTPUT
-              </span>
-              <span
                 onClick={() => setBottomTab("terminal")}
                 className={`cursor-pointer hover:text-blue-600 transition-colors h-full flex items-center border-b-2 ${
                   bottomTab === "terminal"
@@ -662,7 +639,7 @@ function IDE() {
                     : "border-transparent"
                 }`}
               >
-                DEBUG
+                OPTIMIZER
               </span>
 
               <div className="ml-auto flex gap-3 text-gray-400">
