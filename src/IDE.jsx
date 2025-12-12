@@ -59,7 +59,7 @@ function IDE() {
   const [activeFileIndex, setActiveFileIndex] = useState(0);
 
   // --- Interfaz ---
-  const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [sidebarVisible, setSidebarVisible] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [activeMenu, setActiveMenu] = useState(null);
   const [bottomTab, setBottomTab] = useState("terminal");
@@ -89,13 +89,24 @@ function IDE() {
     const handleResize = () => {
       const mobile = window.innerWidth < 768;
       setIsMobile(mobile);
-      if (mobile) setSidebarVisible(false);
-      else setSidebarVisible(true);
+      // No forzar el estado del sidebar aquí
     };
     window.addEventListener("resize", handleResize);
     handleResize();
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [files, activeFileIndex]);
 
   // ==========================================
   // 2. FUNCIONES DEL COMPILADOR
@@ -220,7 +231,7 @@ function IDE() {
             else setTerminalOutput((prev) => [...prev, `File not found`]);
           }
           break;
-        case "node":
+        case "execute":
           const target = param
             ? files.find((f) => f.name === param)
             : files[activeFileIndex];
@@ -300,10 +311,28 @@ function IDE() {
   };
 
   const handleSave = () => {
-    const updatedFiles = [...files];
-    updatedFiles[activeFileIndex].isDirty = false;
-    setFiles(updatedFiles);
-    setOutputLog((prev) => [...prev, `[Saved] ${files[activeFileIndex].name}`]);
+    const fileToSave = files[activeFileIndex];
+    const blob = new Blob([fileToSave.content], {
+      type: "text/plain;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileToSave.name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setFiles((prevFiles) => {
+      const updatedFiles = [...prevFiles];
+      updatedFiles[activeFileIndex] = {
+        ...updatedFiles[activeFileIndex],
+        isDirty: false,
+      };
+      return updatedFiles;
+    });
+
+    setOutputLog((prev) => [...prev, `[Saved] Downloaded ${fileToSave.name}`]);
     setActiveMenu(null);
   };
 
@@ -330,23 +359,25 @@ function IDE() {
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setFiles([
-          ...files,
-          {
-            id: Date.now(),
-            name: file.name,
-            language: file.name.endsWith(".json") ? "json" : "javascript",
-            content: reader.result,
-            isDirty: false,
-          },
-        ]);
-        setActiveFileIndex(files.length);
-      };
-      reader.readAsText(file);
-    }
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target.result;
+      setFiles((prevFiles) => {
+        const newFile = {
+          id: Date.now(),
+          name: file.name,
+          language: file.name.endsWith(".json") ? "json" : "javascript",
+          content: content,
+          isDirty: false,
+        };
+        setActiveFileIndex(prevFiles.length);
+        return [...prevFiles, newFile];
+      });
+    };
+
+    reader.readAsText(file);
+    e.target.value = "";
   };
 
   const runActiveFile = () => {
@@ -478,20 +509,13 @@ function IDE() {
           <FileCode size={12} className="text-blue-500" />
           {files[activeFileIndex].name}
         </div>
-
-        <div className="flex gap-2">
-          {/* Decoración de ventana estilo macOS pero sutil */}
-          <Circle size={10} className="text-gray-300 fill-blue-400" />
-          <Circle size={10} className="text-gray-300 fill-blue-400" />
-          <Circle size={10} className="text-gray-300 fill-blue-400" />
-        </div>
       </div>
 
-      {/* 2. WORKSPACE (Reorganizado: Editor Izq | Sidebar Der | Activity Der) */}
+      {/* 2. WORKSPACE */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* A. EDITOR AREA (Ahora está primero en el flujo para quedar a la izquierda) */}
+        {/* A. EDITOR AREA */}
         <div className="flex-1 flex flex-col bg-white min-w-0">
-          {/* TABS (Diseño claro) */}
+          {/* TABS */}
           <div className="h-10 bg-gray-50 flex items-center overflow-x-auto custom-scrollbar border-b border-gray-200 flex-shrink-0 pt-1 px-1 gap-1">
             {files.map((file, index) => (
               <div
@@ -552,7 +576,7 @@ function IDE() {
             </div>
           </div>
 
-          {/* MONACO EDITOR (Tema Light) */}
+          {/* MONACO EDITOR */}
           <div className="flex-1 relative min-h-0 bg-white">
             <Editor
               height="100%"
@@ -735,77 +759,6 @@ function IDE() {
           </div>
         </div>
 
-        {/* B. SIDEBAR (AHORA A LA DERECHA) */}
-        <div
-          className={`
-            bg-gray-50 flex flex-col border-l border-gray-200 transition-all duration-300 z-20
-            ${
-              isMobile
-                ? "absolute top-0 bottom-0 right-0 shadow-[-10px_0_20px_rgba(0,0,0,0.1)]"
-                : "relative"
-            }
-            ${
-              sidebarVisible
-                ? "w-60 opacity-100 translate-x-0"
-                : "w-0 opacity-0 translate-x-full md:translate-x-0 md:w-0 overflow-hidden"
-            }
-          `}
-        >
-          <div className="h-9 px-4 flex items-center justify-between text-xs font-bold text-gray-500 uppercase flex-shrink-0 bg-gray-100 border-b border-gray-200">
-            <span>Explorer</span>
-            <MoreHorizontal
-              size={14}
-              className="cursor-pointer hover:text-gray-800"
-            />
-          </div>
-
-          <div className="mt-1 flex-1 overflow-y-auto">
-            <div className="px-3 py-2 flex items-center gap-1 text-[10px] font-bold text-blue-600 cursor-pointer">
-              <ChevronDown size={12} /> <span>PROJECT FILES</span>
-            </div>
-            {files.map((file, index) => (
-              <div
-                key={file.id}
-                onClick={() => {
-                  setActiveFileIndex(index);
-                  if (isMobile) setSidebarVisible(false);
-                }}
-                onContextMenu={(e) => handleContextMenu(e, index)}
-                className={`pl-6 py-2 flex items-center gap-2 text-xs cursor-pointer border-r-[3px] transition-colors ${
-                  activeFileIndex === index
-                    ? "bg-white text-blue-600 border-blue-500 font-medium shadow-sm"
-                    : "border-transparent text-gray-600 hover:bg-gray-200 hover:text-gray-900"
-                }`}
-              >
-                <FileJson
-                  size={14}
-                  className={
-                    activeFileIndex === index
-                      ? "text-blue-500"
-                      : "text-gray-400"
-                  }
-                />
-                {renamingFileId === file.id ? (
-                  <input
-                    type="text"
-                    value={tempName}
-                    onChange={(e) => setTempName(e.target.value)}
-                    onBlur={saveRename}
-                    onKeyDown={(e) => e.key === "Enter" && saveRename()}
-                    autoFocus
-                    className="bg-white text-gray-800 border border-blue-400 rounded outline-none h-6 w-full px-1 shadow-sm"
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                ) : (
-                  <span className="truncate flex-1">
-                    {file.name} {file.isDirty && "*"}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* BACKDROP MÓVIL */}
         {isMobile && sidebarVisible && (
           <div
@@ -813,53 +766,6 @@ function IDE() {
             onClick={() => setSidebarVisible(false)}
           ></div>
         )}
-
-        {/* C. ACTIVITY BAR (DERECHA EXTREMA) */}
-        <div className="hidden md:flex w-12 bg-white flex-col items-center py-4 gap-4 border-l border-gray-200 z-10 flex-shrink-0 shadow-sm">
-          <div
-            title="Toggle Explorer"
-            onClick={() => setSidebarVisible(!sidebarVisible)}
-            className={`p-2 rounded-lg cursor-pointer transition-all ${
-              sidebarVisible
-                ? "bg-blue-50 text-blue-600"
-                : "text-gray-400 hover:text-gray-600"
-            }`}
-          >
-            <FolderOpen size={20} />
-          </div>
-        </div>
-      </div>
-
-      {/* 4. STATUS BAR (Azul sólido) */}
-      <div className="h-6 bg-blue-600 flex items-center justify-between px-3 text-[10px] md:text-[11px] text-white z-50 flex-shrink-0 shadow-inner">
-        <div className="flex items-center gap-4">
-          <div
-            className="flex items-center gap-2 cursor-pointer hover:text-blue-200 transition-colors"
-            onClick={() => setBottomTab("problems")}
-          >
-            <span className="flex items-center gap-1">
-              <XCircle size={11} /> {analysisStats?.errors || 0}
-            </span>
-            <span className="flex items-center gap-1">
-              <AlertTriangle size={11} /> {analysisStats?.warnings || 0}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center gap-4 opacity-90">
-          {isAnalyzing && (
-            <span className="flex items-center gap-1 animate-pulse">
-              <RotateCcw size={10} className="animate-spin" /> Compiling...
-            </span>
-          )}
-          <span className="hidden md:inline">
-            Ln {cursorPosition.ln}, Col {cursorPosition.col}
-          </span>
-          <span className="font-mono bg-blue-700 px-1.5 rounded">
-            {files[activeFileIndex].language === "javascript"
-              ? "JavaScript"
-              : "JSON"}
-          </span>
-        </div>
       </div>
 
       {/* CONTEXT MENU (Tema Claro) */}
