@@ -39,6 +39,7 @@ import {
   Circle,
   Command,
   Menu,
+  ChevronUp,
 } from "lucide-react";
 
 function IDE() {
@@ -60,6 +61,7 @@ function IDE() {
 
   // --- Interfaz ---
   const [sidebarVisible, setSidebarVisible] = useState(false);
+  const [isTerminalMinimized, setIsTerminalMinimized] = useState(false);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [activeMenu, setActiveMenu] = useState(null);
   const [bottomTab, setBottomTab] = useState("terminal");
@@ -89,24 +91,12 @@ function IDE() {
     const handleResize = () => {
       const mobile = window.innerWidth < 768;
       setIsMobile(mobile);
-      // No forzar el estado del sidebar aquí
+      if (mobile) setSidebarVisible(false);
     };
     window.addEventListener("resize", handleResize);
     handleResize();
     return () => window.removeEventListener("resize", handleResize);
   }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
-        e.preventDefault();
-        handleSave();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [files, activeFileIndex]);
 
   // ==========================================
   // 2. FUNCIONES DEL COMPILADOR
@@ -242,7 +232,7 @@ function IDE() {
               ...res.logs.map((l) => l.replace("> ", "")),
               "",
             ]);
-            //Comentado para no cambiar de pestaña automáticamente
+            //Comentado para que no mande a la paestaña de problemas al ejecutar
             //if (!res.success) setBottomTab("problems");
           } else
             setTerminalOutput((prev) => [...prev, `Error: Module not found`]);
@@ -312,28 +302,10 @@ function IDE() {
   };
 
   const handleSave = () => {
-    const fileToSave = files[activeFileIndex];
-    const blob = new Blob([fileToSave.content], {
-      type: "text/plain;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileToSave.name;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    setFiles((prevFiles) => {
-      const updatedFiles = [...prevFiles];
-      updatedFiles[activeFileIndex] = {
-        ...updatedFiles[activeFileIndex],
-        isDirty: false,
-      };
-      return updatedFiles;
-    });
-
-    setOutputLog((prev) => [...prev, `[Saved] Downloaded ${fileToSave.name}`]);
+    const updatedFiles = [...files];
+    updatedFiles[activeFileIndex].isDirty = false;
+    setFiles(updatedFiles);
+    setOutputLog((prev) => [...prev, `[Saved] ${files[activeFileIndex].name}`]);
     setActiveMenu(null);
   };
 
@@ -360,35 +332,36 @@ function IDE() {
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target.result;
-      setFiles((prevFiles) => {
-        const newFile = {
-          id: Date.now(),
-          name: file.name,
-          language: file.name.endsWith(".json") ? "json" : "javascript",
-          content: content,
-          isDirty: false,
-        };
-        setActiveFileIndex(prevFiles.length);
-        return [...prevFiles, newFile];
-      });
-    };
-
-    reader.readAsText(file);
-    e.target.value = "";
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setFiles([
+          ...files,
+          {
+            id: Date.now(),
+            name: file.name,
+            language: file.name.endsWith(".json") ? "json" : "javascript",
+            content: reader.result,
+            isDirty: false,
+          },
+        ]);
+        setActiveFileIndex(files.length);
+      };
+      reader.readAsText(file);
+    }
   };
 
   const runActiveFile = () => {
+    setIsTerminalMinimized(false);
+    setBottomTab("terminal");
     executeCompilation(files[activeFileIndex]).then((res) => {
       setTerminalOutput((prev) => [
         ...prev,
         ...res.logs.map((l) => l.replace("> ", "")),
         "",
       ]);
-      //Comentado para no cambiar de pestaña automáticamente
+
+      //comentado para que no mande a la paestaña de problemas al ejecutar
       //if (!res.success) setBottomTab("problems");
     });
   };
@@ -511,13 +484,20 @@ function IDE() {
           <FileCode size={12} className="text-blue-500" />
           {files[activeFileIndex].name}
         </div>
+
+        <div className="flex gap-2">
+          {/* Decoración de ventana estilo macOS pero sutil */}
+          <Circle size={10} className="text-gray-300 fill-blue-400" />
+          <Circle size={10} className="text-gray-300 fill-blue-400" />
+          <Circle size={10} className="text-gray-300 fill-blue-400" />
+        </div>
       </div>
 
-      {/* 2. WORKSPACE */}
+      {/* 2. WORKSPACE (Reorganizado: Editor Izq | Sidebar Der | Activity Der) */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* A. EDITOR AREA */}
+        {/* A. EDITOR AREA (Ahora está primero en el flujo para quedar a la izquierda) */}
         <div className="flex-1 flex flex-col bg-white min-w-0">
-          {/* TABS */}
+          {/* TABS (Diseño claro) */}
           <div className="h-10 bg-gray-50 flex items-center overflow-x-auto custom-scrollbar border-b border-gray-200 flex-shrink-0 pt-1 px-1 gap-1">
             {files.map((file, index) => (
               <div
@@ -578,7 +558,7 @@ function IDE() {
             </div>
           </div>
 
-          {/* MONACO EDITOR */}
+          {/* MONACO EDITOR (Tema Light) */}
           <div className="flex-1 relative min-h-0 bg-white">
             <Editor
               height="100%"
@@ -617,12 +597,18 @@ function IDE() {
           {/* TERMINAL PANEL (Diseño Claro) */}
           <div
             className={`bg-white border-t border-gray-200 flex flex-col transition-all shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] ${
-              isMobile ? "h-[40%]" : "h-[30%]"
+              isTerminalMinimized ? "h-9" : isMobile ? "h-[40%]" : "h-[30%]"
             }`}
           >
-            <div className="h-9 flex items-center px-4 gap-6 text-[10px] md:text-xs font-bold text-gray-400 border-b border-gray-100 overflow-x-auto whitespace-nowrap flex-shrink-0 bg-gray-50">
+            <div
+              className="h-9 flex items-center px-4 gap-6 text-[10px] md:text-xs font-bold text-gray-400 border-b border-gray-100 overflow-x-auto whitespace-nowrap flex-shrink-0 bg-gray-50"
+              onDoubleClick={() => setIsTerminalMinimized(!isTerminalMinimized)}
+            >
               <span
-                onClick={() => setBottomTab("terminal")}
+                onClick={() => {
+                  setBottomTab("terminal");
+                  setIsTerminalMinimized(false);
+                }}
                 className={`cursor-pointer hover:text-blue-600 transition-colors h-full flex items-center border-b-2 ${
                   bottomTab === "terminal"
                     ? "text-blue-600 border-blue-500"
@@ -632,14 +618,17 @@ function IDE() {
                 TERMINAL
               </span>
               <span
-                onClick={() => setBottomTab("debug")}
+                onClick={() => {
+                  setBottomTab("debug");
+                  setIsTerminalMinimized(false);
+                }}
                 className={`cursor-pointer hover:text-blue-600 transition-colors h-full flex items-center border-b-2 ${
                   bottomTab === "debug"
                     ? "text-blue-600 border-blue-500"
                     : "border-transparent"
                 }`}
               >
-                OPTIMIZER
+                OPTIMIZED
               </span>
 
               <div className="ml-auto flex gap-3 text-gray-400">
@@ -649,6 +638,17 @@ function IDE() {
                   title="Clear Console"
                 >
                   <Trash2 size={14} />
+                </button>
+                <button
+                  onClick={() => setIsTerminalMinimized(!isTerminalMinimized)}
+                  className="hover:text-gray-800 transition-colors"
+                  title={isTerminalMinimized ? "Maximize" : "Minimize"}
+                >
+                  {isTerminalMinimized ? (
+                    <ChevronUp size={14} />
+                  ) : (
+                    <ChevronDown size={14} />
+                  )}
                 </button>
               </div>
             </div>
@@ -700,7 +700,7 @@ function IDE() {
                   ))}
                   <div className="flex gap-2 items-center mt-2">
                     <span className="text-blue-600 font-bold text-xs pt-0.5 shrink-0 select-none">
-                      C:\\Warning\\Projects\\JavaScript{">"}
+                      C:\\WarningCode\\JavaScript\\Projects{">"}
                     </span>
                     <input
                       id="term-input"
@@ -736,6 +736,73 @@ function IDE() {
           </div>
         </div>
 
+        {/* B. SIDEBAR (AHORA A LA DERECHA) */}
+        <div
+          className={`
+            bg-gray-50 flex flex-col border-l border-gray-200 transition-all duration-300 z-20
+            ${
+              isMobile
+                ? "absolute top-0 bottom-0 right-0 shadow-[-10px_0_20px_rgba(0,0,0,0.1)]"
+                : "relative"
+            }
+            ${
+              sidebarVisible
+                ? "w-60 opacity-100 translate-x-0"
+                : "w-0 opacity-0 translate-x-full md:translate-x-0 md:w-0 overflow-hidden"
+            }
+          `}
+        >
+          <div className="h-9 px-4 flex items-center justify-between text-xs font-bold text-gray-500 uppercase flex-shrink-0 bg-gray-100 border-b border-gray-200">
+            <span>Explorer</span>
+          </div>
+
+          <div className="mt-1 flex-1 overflow-y-auto">
+            <div className="px-3 py-2 flex items-center gap-1 text-[10px] font-bold text-blue-600 cursor-pointer">
+              <span>PROJECT FILES</span>
+            </div>
+            {files.map((file, index) => (
+              <div
+                key={file.id}
+                onClick={() => {
+                  setActiveFileIndex(index);
+                  if (isMobile) setSidebarVisible(false);
+                }}
+                onContextMenu={(e) => handleContextMenu(e, index)}
+                className={`pl-6 py-2 flex items-center gap-2 text-xs cursor-pointer border-r-[3px] transition-colors ${
+                  activeFileIndex === index
+                    ? "bg-white text-blue-600 border-blue-500 font-medium shadow-sm"
+                    : "border-transparent text-gray-600 hover:bg-gray-200 hover:text-gray-900"
+                }`}
+              >
+                <FileJson
+                  size={14}
+                  className={
+                    activeFileIndex === index
+                      ? "text-blue-500"
+                      : "text-gray-400"
+                  }
+                />
+                {renamingFileId === file.id ? (
+                  <input
+                    type="text"
+                    value={tempName}
+                    onChange={(e) => setTempName(e.target.value)}
+                    onBlur={saveRename}
+                    onKeyDown={(e) => e.key === "Enter" && saveRename()}
+                    autoFocus
+                    className="bg-white text-gray-800 border border-blue-400 rounded outline-none h-6 w-full px-1 shadow-sm"
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                ) : (
+                  <span className="truncate flex-1">
+                    {file.name} {file.isDirty && "*"}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* BACKDROP MÓVIL */}
         {isMobile && sidebarVisible && (
           <div
@@ -743,6 +810,53 @@ function IDE() {
             onClick={() => setSidebarVisible(false)}
           ></div>
         )}
+
+        {/* C. ACTIVITY BAR (DERECHA EXTREMA) */}
+        <div className="hidden md:flex w-12 bg-white flex-col items-center py-4 gap-4 border-l border-gray-200 z-10 flex-shrink-0 shadow-sm">
+          <div
+            title="Toggle Explorer"
+            onClick={() => setSidebarVisible(!sidebarVisible)}
+            className={`p-2 rounded-lg cursor-pointer transition-all ${
+              sidebarVisible
+                ? "bg-blue-50 text-blue-600"
+                : "text-gray-400 hover:text-gray-600"
+            }`}
+          >
+            <FolderOpen size={20} />
+          </div>
+        </div>
+      </div>
+
+      {/* 4. STATUS BAR (Azul sólido) */}
+      <div className="h-6 bg-blue-600 flex items-center justify-between px-3 text-[10px] md:text-[11px] text-white z-50 flex-shrink-0 shadow-inner">
+        <div className="flex items-center gap-4">
+          <div
+            className="flex items-center gap-2 cursor-pointer hover:text-blue-200 transition-colors"
+            onClick={() => setBottomTab("problems")}
+          >
+            <span className="flex items-center gap-1">
+              <XCircle size={11} /> {analysisStats?.errors || 0}
+            </span>
+            <span className="flex items-center gap-1">
+              <AlertTriangle size={11} /> {analysisStats?.warnings || 0}
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-4 opacity-90">
+          {isAnalyzing && (
+            <span className="flex items-center gap-1 animate-pulse">
+              <RotateCcw size={10} className="animate-spin" /> Compiling...
+            </span>
+          )}
+          <span className="hidden md:inline">
+            Ln {cursorPosition.ln}, Col {cursorPosition.col}
+          </span>
+          <span className="font-mono bg-blue-400 px-1.5 rounded">
+            {files[activeFileIndex].language === "javascript"
+              ? "JavaScript"
+              : "JSON"}
+          </span>
+        </div>
       </div>
 
       {/* CONTEXT MENU (Tema Claro) */}
