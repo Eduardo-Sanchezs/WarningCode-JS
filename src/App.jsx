@@ -13,7 +13,7 @@ function App() {
     // Simulamos un tiempo de carga de 3.5 segundos para que la animación se luzca
     const timer = setTimeout(() => {
       setIsLoading(false);
-    }, 3500);
+    }, 12000);
 
     // Limpiamos el timer si el componente se desmonta
     return () => clearTimeout(timer);
